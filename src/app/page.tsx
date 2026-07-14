@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BusinessCardFields,
   EMPTY_FIELDS,
@@ -44,6 +44,14 @@ export default function ScannerPage() {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [pasteMode, setPasteMode] = useState(false);
+  const [pasteFocused, setPasteFocused] = useState(false);
+
+  const focusPasteTarget = useCallback(() => {
+    const element = pasteTargetRef.current;
+    if (!element) return;
+    element.textContent = "";
+    element.focus();
+  }, []);
 
   const processImage = useCallback(async (file: File) => {
     setError(null);
@@ -101,6 +109,9 @@ export default function ScannerPage() {
       if (!file) return;
 
       event.preventDefault();
+      if (pasteTargetRef.current) {
+        pasteTargetRef.current.textContent = "";
+      }
       await handlePastedFile(file);
     },
     [handlePastedFile]
@@ -114,16 +125,16 @@ export default function ScannerPage() {
       const file = await readClipboardImage();
       if (file) {
         await handlePastedFile(file);
-        return;
       }
     } catch {
-      // Fall through to the iOS-friendly paste target.
+      // The focused paste target handles iOS keyboard paste.
     }
-
-    requestAnimationFrame(() => {
-      pasteTargetRef.current?.focus();
-    });
   }, [handlePastedFile]);
+
+  useLayoutEffect(() => {
+    if (!pasteMode || status !== "idle") return;
+    focusPasteTarget();
+  }, [pasteMode, status, focusPasteTarget]);
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
@@ -176,6 +187,7 @@ export default function ScannerPage() {
     setFields(EMPTY_FIELDS);
     setStatus("idle");
     setPasteMode(false);
+    setPasteFocused(false);
     setError(null);
   };
 
@@ -260,26 +272,48 @@ export default function ScannerPage() {
               </button>
             </div>
             <p className="mt-3 text-center text-xs text-[var(--muted)]">
-              Tip: copy a photo from your album, tap Paste, then paste into the box
+              {pasteMode
+                ? "Tap Paste above your keyboard — no need to type in the box"
+                : "Copy a photo, tap Paste, then confirm above your keyboard"}
             </p>
 
             {pasteMode && (
               <div className="mt-4">
-                <div
-                  ref={pasteTargetRef}
-                  contentEditable
-                  suppressContentEditableWarning
-                  tabIndex={0}
-                  onPaste={(event) => {
-                    void handlePasteEvent(event.nativeEvent);
-                  }}
-                  className="min-h-[88px] rounded-xl border border-indigo-500/40 bg-[var(--bg-elevated)] px-4 py-4 text-sm text-zinc-300 outline-none ring-2 ring-indigo-500/20 focus:ring-indigo-500/40"
-                >
-                  Tap here, then choose Paste from your keyboard menu
-                </div>
                 <button
                   type="button"
-                  onClick={() => setPasteMode(false)}
+                  onClick={focusPasteTarget}
+                  className="relative w-full rounded-xl border border-indigo-500/40 bg-[var(--bg-elevated)] text-left outline-none ring-2 ring-indigo-500/20 focus-within:ring-indigo-500/40"
+                >
+                  <div
+                    ref={pasteTargetRef}
+                    contentEditable
+                    suppressContentEditableWarning
+                    tabIndex={-1}
+                    aria-label="Paste image here"
+                    onFocus={() => setPasteFocused(true)}
+                    onBlur={() => setPasteFocused(false)}
+                    onPaste={(event) => {
+                      void handlePasteEvent(event.nativeEvent);
+                    }}
+                    className="paste-target min-h-[88px] w-full px-4 py-4"
+                  />
+                  {!pasteFocused && (
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
+                        <PasteIcon />
+                      </span>
+                      <p className="text-sm font-medium text-zinc-200">
+                        Tap here and paste
+                      </p>
+                    </div>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasteMode(false);
+                    setPasteFocused(false);
+                  }}
                   className="mt-2 w-full text-center text-xs text-[var(--muted)] hover:text-zinc-300"
                 >
                   Cancel

@@ -87,3 +87,13 @@ textarea::placeholder {
   background-size: 200% 100%;
   animation: shimmer 2s ease-in-out infinite;
 }
+
+.paste-target {
+  caret-color: transparent;
+  color: transparent;
+  outline: none;
+}
+
+.paste-target:focus {
+  outline: none;
+}
