@@ -9,6 +9,26 @@ import {
 
 type Status = "idle" | "scanning" | "ready" | "sending" | "sent" | "error";
 
+const PRIMARY_FIELDS: (keyof BusinessCardFields)[] = [
+  "firstName",
+  "lastName",
+  "title",
+  "company",
+  "email",
+  "phone",
+  "mobile",
+  "website",
+];
+
+const ADDRESS_FIELDS: (keyof BusinessCardFields)[] = [
+  "address",
+  "city",
+  "state",
+  "zip",
+  "country",
+  "notes",
+];
+
 export default function ScannerPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -95,179 +115,267 @@ export default function ScannerPage() {
   };
 
   const isScanning = status === "scanning";
-  const canSend = status === "ready" || status === "sent";
   const isSending = status === "sending";
+  const showResults =
+    status === "ready" || status === "sent" || status === "sending";
 
   return (
-    <main className="mx-auto min-h-screen max-w-lg px-4 py-6 pb-10">
-      <header className="mb-6 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Business Card Scanner
-        </h1>
-        <p className="mt-1 text-sm text-[var(--muted)]">
-          Snap or upload a card, review, then send to GHL
-        </p>
-      </header>
-
-      {status === "idle" && (
-        <section className="space-y-3">
-          <button
-            type="button"
-            onClick={() => cameraInputRef.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-4 text-base font-medium text-white transition hover:bg-[var(--accent-hover)]"
-          >
-            <CameraIcon />
-            Take Photo
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4 text-base font-medium transition hover:bg-gray-50"
-          >
-            <UploadIcon />
-            Upload Image
-          </button>
-        </section>
-      )}
-
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={handleFileChange}
+    <div className="relative min-h-screen overflow-hidden">
+      <div
+        className="glow-orb -left-32 -top-32 h-96 w-96 bg-indigo-600/20"
+        aria-hidden
       />
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleFileChange}
+      <div
+        className="glow-orb -right-24 top-1/3 h-80 w-80 bg-violet-600/15"
+        aria-hidden
+      />
+      <div
+        className="glow-orb bottom-0 left-1/2 h-64 w-64 -translate-x-1/2 bg-indigo-500/10"
+        aria-hidden
       />
 
-      {imagePreview && (
-        <section className="mt-6">
-          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={imagePreview}
-              alt="Business card"
-              className="max-h-64 w-full object-contain"
-            />
+      <main className="relative mx-auto max-w-lg px-4 py-8 pb-12">
+        <header className="mb-8 text-center">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--muted)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+            Powered by GPT-4o Vision
           </div>
+          <h1 className="bg-gradient-to-b from-white to-zinc-400 bg-clip-text text-3xl font-semibold tracking-tight text-transparent">
+            CardScan
+          </h1>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Capture a business card, review the fields, send to GHL
+          </p>
+        </header>
 
-          {isScanning && (
-            <div className="mt-4 flex items-center justify-center gap-2 text-sm text-[var(--muted)]">
-              <Spinner />
-              Reading card…
+        {status === "idle" && (
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/80 p-6 backdrop-blur-xl">
+            <div className="mb-6 flex flex-col items-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] px-6 py-10 text-center">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                <CardIcon />
+              </div>
+              <p className="text-sm font-medium text-zinc-200">
+                Drop a business card photo here
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Camera or file upload — we&apos;ll extract every field
+              </p>
             </div>
-          )}
-        </section>
-      )}
 
-      {(status === "ready" || status === "sent" || status === "sending") && (
-        <section className="mt-6">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted)]">
-              Extracted Fields
-            </h2>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="group flex flex-col items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-5 transition hover:border-indigo-500/40 hover:bg-[var(--surface-hover)]"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 transition group-hover:bg-indigo-500/25">
+                  <CameraIcon />
+                </span>
+                <span className="text-sm font-medium">Take Photo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="group flex flex-col items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-5 transition hover:border-indigo-500/40 hover:bg-[var(--surface-hover)]"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 transition group-hover:bg-indigo-500/25">
+                  <UploadIcon />
+                </span>
+                <span className="text-sm font-medium">Upload</span>
+              </button>
+            </div>
+          </section>
+        )}
+
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={handleFileChange}
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleFileChange}
+        />
+
+        {imagePreview && (
+          <section className="mt-6">
+            <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_0_40px_-12px_var(--accent-glow)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imagePreview}
+                alt="Business card"
+                className="max-h-72 w-full object-contain bg-[var(--bg-elevated)]"
+              />
+              {isScanning && (
+                <div className="scan-line h-0.5 w-full" aria-hidden />
+              )}
+            </div>
+
+            {isScanning && (
+              <div className="mt-4 flex items-center justify-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--muted)]">
+                <Spinner />
+                Extracting contact details…
+              </div>
+            )}
+          </section>
+        )}
+
+        {showResults && (
+          <section className="mt-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-[var(--muted)]">
+                Extracted Data
+              </h2>
+              <button
+                type="button"
+                onClick={reset}
+                className="rounded-lg px-2 py-1 text-xs font-medium text-indigo-400 transition hover:bg-indigo-500/10 hover:text-indigo-300"
+              >
+                New scan
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]/80 p-5 backdrop-blur-xl">
+              <div className="grid grid-cols-2 gap-3">
+                {PRIMARY_FIELDS.map((key) => (
+                  <FieldInput
+                    key={key}
+                    fieldKey={key}
+                    value={fields[key]}
+                    onChange={updateField}
+                    span={key === "company" || key === "website" ? 2 : 1}
+                  />
+                ))}
+              </div>
+
+              <div className="my-4 h-px bg-[var(--border)]" />
+
+              <div className="grid grid-cols-2 gap-3">
+                {ADDRESS_FIELDS.map((key) => (
+                  <FieldInput
+                    key={key}
+                    fieldKey={key}
+                    value={fields[key]}
+                    onChange={updateField}
+                    span={key === "address" || key === "notes" ? 2 : 1}
+                  />
+                ))}
+              </div>
+            </div>
+
             <button
               type="button"
-              onClick={reset}
-              className="text-sm text-[var(--accent)] hover:underline"
+              onClick={sendToGhl}
+              disabled={isSending}
+              className="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-indigo-600 px-4 py-4 text-sm font-semibold text-white shadow-[0_0_24px_-4px_var(--accent-glow)] transition hover:bg-indigo-500 disabled:opacity-50"
             >
-              New card
+              {isSending ? (
+                <>
+                  <Spinner />
+                  Sending to GHL…
+                </>
+              ) : status === "sent" ? (
+                <>
+                  <CheckIcon />
+                  Sent — Send Again
+                </>
+              ) : (
+                <>
+                  <SendIcon />
+                  Send to GHL
+                </>
+              )}
             </button>
-          </div>
 
-          <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-            {(Object.keys(FIELD_LABELS) as (keyof BusinessCardFields)[]).map(
-              (key) => (
-                <label key={key} className="block">
-                  <span className="mb-1 block text-xs font-medium text-[var(--muted)]">
-                    {FIELD_LABELS[key]}
-                  </span>
-                  {key === "notes" ? (
-                    <textarea
-                      value={fields[key]}
-                      onChange={(e) => updateField(key, e.target.value)}
-                      rows={2}
-                      className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
-                    />
-                  ) : (
-                    <input
-                      type={
-                        key === "email"
-                          ? "email"
-                          : key === "phone" || key === "mobile"
-                            ? "tel"
-                            : key === "website"
-                              ? "url"
-                              : "text"
-                      }
-                      value={fields[key]}
-                      onChange={(e) => updateField(key, e.target.value)}
-                      className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
-                    />
-                  )}
-                </label>
-              )
+            {status === "sent" && (
+              <p className="flex items-center justify-center gap-2 text-center text-sm text-[var(--success)]">
+                <CheckIcon />
+                Contact delivered to Go High Level
+              </p>
             )}
-          </div>
+          </section>
+        )}
 
+        {error && (
+          <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-[var(--error)]">
+            {error}
+          </div>
+        )}
+
+        {status === "error" && imagePreview && (
           <button
             type="button"
-            onClick={sendToGhl}
-            disabled={isSending}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-4 text-base font-medium text-white transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+            onClick={reset}
+            className="mt-4 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-medium transition hover:bg-[var(--surface-hover)]"
           >
-            {isSending ? (
-              <>
-                <Spinner />
-                Sending…
-              </>
-            ) : status === "sent" ? (
-              <>
-                <CheckIcon />
-                Sent — Send Again
-              </>
-            ) : (
-              "Send to GHL"
-            )}
+            Try another card
           </button>
+        )}
 
-          {status === "sent" && (
-            <p className="mt-2 text-center text-sm text-[var(--success)]">
-              Contact sent to Go High Level successfully.
-            </p>
-          )}
-        </section>
-      )}
+        <footer className="mt-10 text-center text-xs text-zinc-600">
+          Life in Color · Business Card Scanner
+        </footer>
+      </main>
+    </div>
+  );
+}
 
-      {error && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-[var(--error)]">
-          {error}
-        </p>
-      )}
+function FieldInput({
+  fieldKey,
+  value,
+  onChange,
+  span = 1,
+}: {
+  fieldKey: keyof BusinessCardFields;
+  value: string;
+  onChange: (key: keyof BusinessCardFields, value: string) => void;
+  span?: 1 | 2;
+}) {
+  const inputClass =
+    "w-full rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 py-2.5 text-sm outline-none transition placeholder:text-zinc-600 focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30";
 
-      {status === "error" && imagePreview && (
-        <button
-          type="button"
-          onClick={reset}
-          className="mt-4 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-medium"
-        >
-          Try another card
-        </button>
+  return (
+    <label className={span === 2 ? "col-span-2 block" : "block"}>
+      <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+        {FIELD_LABELS[fieldKey]}
+      </span>
+      {fieldKey === "notes" ? (
+        <textarea
+          value={value}
+          onChange={(e) => onChange(fieldKey, e.target.value)}
+          rows={2}
+          className={inputClass}
+        />
+      ) : (
+        <input
+          type={
+            fieldKey === "email"
+              ? "email"
+              : fieldKey === "phone" || fieldKey === "mobile"
+                ? "tel"
+                : fieldKey === "website"
+                  ? "url"
+                  : "text"
+          }
+          value={value}
+          onChange={(e) => onChange(fieldKey, e.target.value)}
+          className={inputClass}
+        />
       )}
-    </main>
+    </label>
   );
 }
 
 function Spinner() {
   return (
     <svg
-      className="h-4 w-4 animate-spin"
+      className="h-4 w-4 animate-spin text-indigo-400"
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden
@@ -284,6 +392,25 @@ function Spinner() {
         className="opacity-75"
         fill="currentColor"
         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+      />
+    </svg>
+  );
+}
+
+function CardIcon() {
+  return (
+    <svg
+      className="h-7 w-7 text-indigo-400"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      aria-hidden
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z"
       />
     </svg>
   );
@@ -332,10 +459,29 @@ function UploadIcon() {
   );
 }
 
+function SendIcon() {
+  return (
+    <svg
+      className="h-4 w-4"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"
+      />
+    </svg>
+  );
+}
+
 function CheckIcon() {
   return (
     <svg
-      className="h-5 w-5"
+      className="h-4 w-4"
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"
