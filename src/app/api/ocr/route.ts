@@ -16,16 +16,25 @@ export async function POST(request: NextRequest) {
     }
 
     const mimeType = file.type || "image/jpeg";
-    if (!mimeType.startsWith("image/")) {
+    const isImage =
+      mimeType.startsWith("image/") ||
+      mimeType === "application/octet-stream" ||
+      !mimeType;
+
+    if (!isImage) {
       return NextResponse.json(
         { error: "File must be an image" },
         { status: 400 }
       );
     }
 
+    const normalizedMime = mimeType.startsWith("image/")
+      ? mimeType
+      : "image/jpeg";
+
     const buffer = Buffer.from(await file.arrayBuffer());
     const imageBase64 = buffer.toString("base64");
-    const fields = await extractBusinessCard(imageBase64, mimeType);
+    const fields = await extractBusinessCard(imageBase64, normalizedMime);
 
     return NextResponse.json({ fields });
   } catch (error) {

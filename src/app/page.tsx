@@ -6,6 +6,11 @@ import {
   EMPTY_FIELDS,
   FIELD_LABELS,
 } from "@/lib/types";
+import {
+  extractImageFromDataTransfer,
+  prepareImageFile,
+  readClipboardImage,
+} from "@/lib/image-input";
 
 type Status = "idle" | "scanning" | "ready" | "sending" | "sent" | "error";
 
@@ -32,17 +37,29 @@ const ADDRESS_FIELDS: (keyof BusinessCardFields)[] = [
 export default function ScannerPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const pasteTargetRef = useRef<HTMLDivElement>(null);
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [fields, setFields] = useState<BusinessCardFields>(EMPTY_FIELDS);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [pasteMode, setPasteMode] = useState(false);
 
   const processImage = useCallback(async (file: File) => {
     setError(null);
+    setPasteMode(false);
     setStatus("scanning");
 
-    const previewUrl = URL.createObjectURL(file);
+    let uploadFile = file;
+    try {
+      uploadFile = await prepareImageFile(file);
+    } catch (err) {
+      setStatus("error");
+      setError(err instanceof Error ? err.message : "Unsupported image format");
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(uploadFile);
     setImagePreview((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return previewUrl;
@@ -50,7 +67,7 @@ export default function ScannerPage() {
 
     try {
       const formData = new FormData();
-      formData.append("image", file);
+      formData.append("image", uploadFile);
 
       const response = await fetch("/api/ocr", {
         method: "POST",
@@ -71,63 +88,51 @@ export default function ScannerPage() {
   }, []);
 
   const handlePastedFile = useCallback(
-    (file: File | null) => {
-      if (file) processImage(file);
+    async (file: File | null) => {
+      if (!file) return;
+      await processImage(file);
     },
     [processImage]
   );
 
+  const handlePasteEvent = useCallback(
+    async (event: ClipboardEvent) => {
+      const file = extractImageFromDataTransfer(event.clipboardData);
+      if (!file) return;
+
+      event.preventDefault();
+      await handlePastedFile(file);
+    },
+    [handlePastedFile]
+  );
+
   const pasteFromClipboard = useCallback(async () => {
     setError(null);
+    setPasteMode(true);
 
     try {
-      if (!navigator.clipboard?.read) {
-        throw new Error("Paste is not supported in this browser. Try Upload instead.");
+      const file = await readClipboardImage();
+      if (file) {
+        await handlePastedFile(file);
+        return;
       }
-
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const imageType = item.types.find((type) => type.startsWith("image/"));
-        if (imageType) {
-          const blob = await item.getType(imageType);
-          const extension = imageType.split("/")[1] || "png";
-          handlePastedFile(
-            new File([blob], `pasted-card.${extension}`, { type: imageType })
-          );
-          return;
-        }
-      }
-
-      throw new Error("No image found on clipboard. Copy a photo first, then tap Paste.");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not paste image. Copy a photo, then try again."
-      );
+    } catch {
+      // Fall through to the iOS-friendly paste target.
     }
+
+    requestAnimationFrame(() => {
+      pasteTargetRef.current?.focus();
+    });
   }, [handlePastedFile]);
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
-      const items = event.clipboardData?.items;
-      if (!items) return;
-
-      for (const item of items) {
-        if (item.type.startsWith("image/")) {
-          const file = item.getAsFile();
-          if (file) {
-            event.preventDefault();
-            handlePastedFile(file);
-            return;
-          }
-        }
-      }
+      void handlePasteEvent(event);
     };
 
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [handlePastedFile]);
+  }, [handlePasteEvent]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -170,6 +175,7 @@ export default function ScannerPage() {
     });
     setFields(EMPTY_FIELDS);
     setStatus("idle");
+    setPasteMode(false);
     setError(null);
   };
 
@@ -254,15 +260,39 @@ export default function ScannerPage() {
               </button>
             </div>
             <p className="mt-3 text-center text-xs text-[var(--muted)]">
-              Tip: copy a photo from your album, then tap Paste
+              Tip: copy a photo from your album, tap Paste, then paste into the box
             </p>
+
+            {pasteMode && (
+              <div className="mt-4">
+                <div
+                  ref={pasteTargetRef}
+                  contentEditable
+                  suppressContentEditableWarning
+                  tabIndex={0}
+                  onPaste={(event) => {
+                    void handlePasteEvent(event.nativeEvent);
+                  }}
+                  className="min-h-[88px] rounded-xl border border-indigo-500/40 bg-[var(--bg-elevated)] px-4 py-4 text-sm text-zinc-300 outline-none ring-2 ring-indigo-500/20 focus:ring-indigo-500/40"
+                >
+                  Tap here, then choose Paste from your keyboard menu
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPasteMode(false)}
+                  className="mt-2 w-full text-center text-xs text-[var(--muted)] hover:text-zinc-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
           </section>
         )}
 
         <input
           ref={cameraInputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.heic,.heif"
           capture="environment"
           className="hidden"
           onChange={handleFileChange}
@@ -270,7 +300,7 @@ export default function ScannerPage() {
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.heic,.heif"
           className="hidden"
           onChange={handleFileChange}
         />
