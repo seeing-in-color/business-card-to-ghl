@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BusinessCardFields,
   EMPTY_FIELDS,
@@ -69,6 +69,65 @@ export default function ScannerPage() {
       setError(err instanceof Error ? err.message : "Scan failed");
     }
   }, []);
+
+  const handlePastedFile = useCallback(
+    (file: File | null) => {
+      if (file) processImage(file);
+    },
+    [processImage]
+  );
+
+  const pasteFromClipboard = useCallback(async () => {
+    setError(null);
+
+    try {
+      if (!navigator.clipboard?.read) {
+        throw new Error("Paste is not supported in this browser. Try Upload instead.");
+      }
+
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imageType = item.types.find((type) => type.startsWith("image/"));
+        if (imageType) {
+          const blob = await item.getType(imageType);
+          const extension = imageType.split("/")[1] || "png";
+          handlePastedFile(
+            new File([blob], `pasted-card.${extension}`, { type: imageType })
+          );
+          return;
+        }
+      }
+
+      throw new Error("No image found on clipboard. Copy a photo first, then tap Paste.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not paste image. Copy a photo, then try again."
+      );
+    }
+  }, [handlePastedFile]);
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            event.preventDefault();
+            handlePastedFile(file);
+            return;
+          }
+        }
+      }
+    };
+
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [handlePastedFile]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -158,15 +217,15 @@ export default function ScannerPage() {
                 Drop a business card photo here
               </p>
               <p className="mt-1 text-xs text-[var(--muted)]">
-                Camera or file upload — we&apos;ll extract every field
+                Camera, upload, or paste from your clipboard
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <button
                 type="button"
                 onClick={() => cameraInputRef.current?.click()}
-                className="group flex flex-col items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-5 transition hover:border-indigo-500/40 hover:bg-[var(--surface-hover)]"
+                className="group flex flex-col items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-5 transition hover:border-indigo-500/40 hover:bg-[var(--surface-hover)]"
               >
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 transition group-hover:bg-indigo-500/25">
                   <CameraIcon />
@@ -176,14 +235,27 @@ export default function ScannerPage() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="group flex flex-col items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-5 transition hover:border-indigo-500/40 hover:bg-[var(--surface-hover)]"
+                className="group flex flex-col items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-5 transition hover:border-indigo-500/40 hover:bg-[var(--surface-hover)]"
               >
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 transition group-hover:bg-indigo-500/25">
                   <UploadIcon />
                 </span>
                 <span className="text-sm font-medium">Upload</span>
               </button>
+              <button
+                type="button"
+                onClick={pasteFromClipboard}
+                className="group flex flex-col items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-5 transition hover:border-indigo-500/40 hover:bg-[var(--surface-hover)]"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 transition group-hover:bg-indigo-500/25">
+                  <PasteIcon />
+                </span>
+                <span className="text-sm font-medium">Paste</span>
+              </button>
             </div>
+            <p className="mt-3 text-center text-xs text-[var(--muted)]">
+              Tip: copy a photo from your album, then tap Paste
+            </p>
           </section>
         )}
 
@@ -454,6 +526,25 @@ function UploadIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
         d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
+      />
+    </svg>
+  );
+}
+
+function PasteIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
       />
     </svg>
   );
